@@ -1,0 +1,211 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: #04130f;
+  --color-surface: #0b2a21;
+  --color-surface-2: #12382d;
+  --color-line: #1d3f34;
+  --color-foreground: #f5f1e3;
+  --color-muted: #9db5a8;
+  --color-primary: #ffd447;
+  --color-primary-foreground: #04130f;
+  --color-accent: #ff5a3c;
+  --color-accent-foreground: #04130f;
+
+  --animate-ball-in: ball-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-score-pop: score-pop 0.45s ease-out;
+}
+
+@keyframes ball-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes score-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes moment-pop {
+  0% {
+    opacity: 0;
+    transform: scale(1.5) rotate(-4deg);
+  }
+  9% {
+    opacity: 1;
+    transform: scale(0.96) rotate(0.5deg);
+  }
+  14% {
+    transform: scale(1) rotate(-1.5deg);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06) translateY(-10px) rotate(-1.5deg);
+  }
+}
+
+@keyframes moment-sweep {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  12% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  84% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@layer base {
+  :root {
+    --app-header-h: 0px;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-background);
+    background-image:
+      radial-gradient(110% 46% at 50% -8%, rgba(255, 212, 71, 0.16), transparent 62%),
+      radial-gradient(60% 38% at 88% -4%, rgba(255, 90, 60, 0.08), transparent 70%);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: var(--color-primary);
+    color: var(--color-primary-foreground);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  button,
+  a,
+  input,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+
+  .scroll-slim::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scroll-slim::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border-radius: 999px;
+  }
+
+  .led-glow {
+    text-shadow:
+      0 0 26px rgba(255, 212, 71, 0.4),
+      0 0 2px rgba(255, 212, 71, 0.7);
+  }
+
+  .stadium-hero {
+    background-image: url("/stadium-night.jpg");
+    background-position: center 42%;
+    background-repeat: no-repeat;
+    background-size: cover;
+  }
+
+  .stadium-shade {
+    background-image: linear-gradient(
+      180deg,
+      rgba(4, 19, 15, 0.78) 0%,
+      rgba(4, 19, 15, 0.38) 34%,
+      rgba(4, 19, 15, 0.9) 76%,
+      var(--color-surface) 100%
+    );
+  }
+
+  .dugout {
+    background-color: var(--color-surface);
+    background-image: linear-gradient(155deg, rgba(18, 56, 45, 0.85) 0%, rgba(11, 42, 33, 0) 58%);
+  }
+
+  .moment-pop {
+    animation: moment-pop 2.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .moment-sweep {
+    animation: moment-sweep 2.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Keep the moment popup readable: it unmounts on its own timer. */
+  .moment-pop,
+  .moment-sweep {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

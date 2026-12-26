@@ -1,0 +1,17 @@
+{
+  "name": "Krikbuzz Live — Match Centre",
+  "short_name": "Krikbuzz",
+  "description": "Live cricket ball-by-ball scores, floating Picture-in-Picture score pill, sound alerts and tournament stats.",
+  "start_url": "/#/live",
+  "display": "standalone",
+  "background_color": "#04130f",
+  "theme_color": "#04130f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
