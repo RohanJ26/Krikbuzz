@@ -194,50 +194,50 @@ last 100 messages, and pending requests for the host only) and then pushes:
 One deployable Node process contains the HTTP layer, the WebSocket hub, the ball simulator and the domain modules.
 The browser is a React SPA that reads REST and holds a single match WebSocket; PostgreSQL is the source of truth and
 Redis is the optional coordination/fan-out layer. The same diagram, with per-module detail, is in
+The browser is a React 19 single-page app (Vite + Tailwind CSS v4) in the Floodlights night-broadcast theme that reads
+REST and holds a single match WebSocket; PostgreSQL is the source of truth and Redis is the optional
+coordination/fan-out layer. The same diagram, with per-module detail, is in
 [`docs/PROJECT_REFERENCE.md`](docs/PROJECT_REFERENCE.md#3-architecture-at-a-glance).
 
 ```mermaid
 flowchart LR
   subgraph BROWSER["Browser — React 19 SPA (web/src)"]
+  subgraph BROWSER["Browser — React 19 SPA (web/src) · Vite + Tailwind v4 · Floodlights theme"]
     direction TB
     ROUTES["Hash routes<br/>#/ Match centre · #/live · #/party · #/room/:code · #/archive/:game"]
     PAGES["Pages<br/>MatchCentre · LiveMatchPage · PartyHub · RoomPage · ArchiveGame"]
     UI["Feature UI<br/>Scoreboard · NextOverPanel · CrowdCallPanel · MatchForecast · LiveStats · AskPanel · ChatPanel<br/>Leaderboard · AdminPanel · Scorecard · Squads · Overs · Highlights · BallFeed · Replay<br/>RoomChat · PlayerStatsDialog · SummaryDialog · OverToast"]
     CLIENT["Client state & platform<br/>useMatchStream (WS reducer + reconnect replay) · useRoom · keyed resource hooks<br/>AuthProvider · api.ts · usePictureInPicture · useMatchAlerts · alertSound · notify + sw.js"]
+    UI["Feature UI<br/>Scoreboard + MomentPopup · NextOverPanel · CrowdCallPanel · MatchForecast · LiveStats · AskPanel · ChatPanel<br/>Leaderboard · AdminPanel · ScorecardPanel · SquadsPanel · OversPanel · HighlightsPanel · BallFeed · ReplayPanel<br/>RoomChat · PlayerStatsDialog · SummaryDialog · OverToast · Header · Panel · AuthModal · ScorePipHost · AlertToasts"]
+    CLIENT["Client state & platform<br/>useMatchStream (WS reducer + reconnect replay) · useRoom · useMatchData / useArchive resource hooks · useMatchMoment (four / six / wicket popup)<br/>AuthProvider · api.ts · usePictureInPicture · useMatchAlerts · useRoomWatch · alertSound · notify + sw.js"]
     ROUTES --> PAGES --> UI --> CLIENT
   end
 
   subgraph SERVER["Node 24 — Fastify 5 modular monolith (server/) · 1..N stateless instances behind nginx"]
     direction TB
     HTTP["HTTP layer<br/>app.ts: static web/dist, security headers, SPA fallback, error envelope<br/>routes.ts: REST /api/* + Zod validation + auth/role guards"]
+    HTTP["HTTP layer<br/>app.ts: serves web/dist (UI bundle + public assets), security headers, SPA fallback, error envelope<br/>routes.ts: REST /api/* + Zod validation + auth/role guards"]
     WS["Real-time hub — ws.ts<br/>/ws match sockets: snapshot, since-replay, live fan-out<br/>/ws room sockets: one-time ticket, presence, typing, door events"]
     SIM["Simulator — simulator.ts<br/>Redis leader lease (one bowler) · 2.5 s ball loop<br/>one advisory-locked Postgres transaction per delivery"]
     DOMAIN["Domain modules<br/>cricket.ts · crowd.ts · predictions.ts · facts.ts · players.ts · progress.ts · forecast.ts<br/>archive.ts · retention.ts · rooms.ts · ai.ts · insight.ts · moderation.ts<br/>auth.ts · ratelimit.ts · bus.ts · redis.ts · state.ts · teams.ts · seed.ts"]
+    DOMAIN["Domain modules<br/>cricket.ts · teams.ts · predictions.ts · crowd.ts · facts.ts · players.ts · progress.ts · forecast.ts<br/>archive.ts · retention.ts · rooms.ts · ai.ts · insight.ts · moderation.ts<br/>auth.ts · ratelimit.ts · bus.ts · redis.ts · state.ts · seed.ts · config.ts · types.ts"]
     HTTP --> DOMAIN
     WS --> DOMAIN
     SIM --> DOMAIN
   end
-
-  DB[("PostgreSQL — source of truth<br/>users · matches · innings · balls<br/>predictions · crowd_questions · crowd_calls · fan_scores<br/>chat_messages · rooms · room_members<br/>room_join_requests · room_messages")]
-  REDIS[("Redis — optional nervous system<br/>krikbuzz:events pub/sub · simulator lease + control<br/>room tickets (90 s) · rate-limit windows")]
-  LLM["Optional LLM provider<br/>AI Gateway · OpenAI-compatible · Neon AI GW<br/>grounded guard: answers rejected unless numbers match SQL evidence, else local engine"]
-
-  CLIENT -- "HTTPS /api/* + WSS /ws" --> HTTP
-  CLIENT -- WSS --> WS
-  DOMAIN -- "parameterised SQL" --> DB
-  SIM -- "publishes ball, crowd_update, over_end, leaderboard, innings_end" --> REDIS
-  WS -- "subscribes krikbuzz:events" --> REDIS
-  DOMAIN -.->|"grounded prompts and tool calls"| LLM
-  LLM -.->|"tool results from SQL"| DB
-```
-
-**How to read it**
-
-- **One ball's life:** the leader simulator opens one Postgres transaction under
   `pg_advisory_xact_lock('match:demo')`, writes the ball + match/innings state + settles the over's predictions and crowd calls, commits,
   then publishes a `ball` event (with `live`, `scorecard` and `progress` already attached). Redis fans the event out
   to every instance; the WebSocket hub writes it to each connected fan. Commentary and the innings summary are
   generated asynchronously and pushed later as separate frames.
+- **Client shell and live moments:** `web/src/App.tsx` owns the match stream and mounts the hash-routed pages, the
+  modal/overlay layer (`AuthModal`, `SummaryDialog`, `OverToast`, `ScorePipHost`, `AlertToasts`) and the
+  Picture-in-Picture/alerts hooks. `Scoreboard` (live page) and `MatchCentre` (home) both feed the newest balls to
+  `useMatchMoment`, which raises a ~2.1 s `MomentPopup` over the stadium hero for a four, six or wicket and ignores
+  replayed history by `seq`.
+- **Theme and assets:** all colour, font and animation tokens live in `web/src/styles.css` (`@theme`: dark pitch
+  greens, floodlight yellow primary, coral accent; Barlow Condensed display + Manrope body). Fastify serves the
+  Vite build from `web/dist`, which includes the `public/` assets copied at build time (`stadium-night.jpg`,
+  `icon.svg`, `manifest.webmanifest`, `sw.js`).
 - **Reconnect:** a fan dials `/ws?matchId=demo&since=<lastSeq>`; the hub sends a state snapshot, replays missed balls
   in `seq` order from Postgres while buffering live frames, then flushes and sends `synced`.
 - **Predictions:** `POST /api/matches/:id/predictions` runs under the simulator's per-match advisory lock and only
