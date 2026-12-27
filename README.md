@@ -16,12 +16,36 @@ environment variables are used as-is.
 
 ---
 
+## Contents
+
+- [Quick start](#quick-start)
+  - [Watch-party invite links](#watch-party-invite-links)
+  - [Storage retention](#storage-retention)
+  - [Admin access](#admin-access)
+  - [Test logins](#test-logins)
+- [Features mapped to the brief](#features-mapped-to-the-brief)
+  - [Bonus items not implemented](#bonus-items-not-implemented)
+  - [AI notes](#ai-notes)
+  - [AI usage log](#ai-usage-log)
+- [API contract](#api-contract)
+  - [WebSocket](#websocket)
+  - [Scoring and match format](#scoring-and-match-format)
+- [Architecture](#architecture)
+- [Tests, smoke and load checks](#tests-smoke-and-load-checks)
+- [Scaling to two instances (G1)](#scaling-to-two-instances-g1)
+  - [What breaks first at 100,000 fans](#what-breaks-first-at-100000-fans)
+- [Walkthrough answers](#walkthrough-answers)
+- [Environment variables](#environment-variables)
+
+---
+
 ## Quick start
 
 ```bash
 pnpm install
-pnpm build:web      # builds the React client into web/dist
-pnpm dev            # Fastify serves the UI, API and /ws on http://localhost:3000
+cp .env.example .env   # set DATABASE_URL (and AUTH_SECRET before deploying)
+pnpm build:web         # builds the React client into web/dist
+pnpm dev               # Fastify serves the UI, API and /ws on http://localhost:3000
 ```
 
 Open `http://localhost:3000`. The demo match (`id: demo`) is seeded on boot and the simulator starts bowling a delivery
@@ -60,29 +84,53 @@ The first account whose email equals `ADMIN_EMAIL` (default `admin@krikbuzz.dev`
 `admin` role. Admins can pause, resume or single-step the simulator from the UI **Match control** panel or with
 `POST /api/matches/demo/simulate`. Change `ADMIN_PASSWORD` and `AUTH_SECRET` before deploying anywhere real.
 
+### Test logins
+
+| Role | Email | Password | Notes |
+| --- | --- | --- | --- |
+| Admin (match control) | `admin@krikbuzz.dev` | `Admin@12345` | Seeded on boot from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (`server/seed.ts`), role `admin`; can pause, resume or single-step the simulator. Verified on the live deployment (`POST /api/auth/login` → 200, `user.role: "admin"`). |
+| Fan | any email, e.g. `fan@krikbuzz.dev` | 6+ characters, e.g. `Fan@12345` | Fans are not seeded. Register once with the **Sign up** form or `POST /api/auth/signup`; that account is then a normal fan login. |
+
+```bash
+curl -s -X POST https://hackathon-problem-analysis.vercel.app/api/auth/signup \
+  -H 'content-type: application/json' \
+  -d '{"email":"fan@krikbuzz.dev","password":"Fan@12345","name":"Test Fan"}'
+# 201 → { "token": "…", "user": { "email": "fan@krikbuzz.dev", "role": "fan", … } }
+```
+
 ---
 
 ## Features mapped to the brief
 
-| Area | What is implemented |
-| --- | --- |
-| M1 Auth and roles | Email/password signup + login, scrypt password hashes, HMAC-SHA256 JWT bearer tokens (7-day expiry), `fan` / `admin` roles enforced server-side on every protected route. |
-| M2 Live feed | Every delivery stored in `balls` with a monotonic `seq`, legal balls only counted for overs, runs/wickets/overs/CRR/RRR computed from the ball row, scorecard + run rate exposed by `/api/matches/:id` and pushed on every ball. |
-| M3 Realtime | `ws` hub at `/ws?matchId=demo&since=<seq>`. Each connection gets a full state snapshot, then every missed ball after `since` in ascending order, then buffered live ball events, then `{ type: "synced" }`. Ball rows are published over Redis pub/sub (or the in-process bus) the moment the transaction commits. |
-| M4 Predictions | `POST /api/matches/:id/predictions {innings, over, bucket}` accepts `bucket` ∈ `0-5` / `6-10` / `11+` for the **upcoming over only**, under the same per-match advisory lock as the ball writer, so a prediction either commits before the first ball or gets `409 WRONG_OVER` (locked). One prediction per fan per over (`UNIQUE (match_id, user_id, cycle, innings, over)` → `409 ALREADY_PREDICTED`). The simulator scores it in the over's final-ball transaction: +10 for the right bucket, +3 for an adjacent bucket, 0 otherwise; points feed the live leaderboard (union of live predictions, live crowd calls and rolled `fan_scores`). The live page's **Predict the next over** panel calls this API. |
-| Fan game — Call it with the crowd | Alongside predictions, one question per over from a rotating bank of six kinds — over runs (0–5 / 6–10 / 11+), boundary, wicket, six, wide or no-ball, and dot balls (0–1 / 2–3 / 4+). The rotation offset shifts every innings and game, so consecutive overs never repeat and each five-over innings shows five different questions. Fans see the live crowd split as they call, one call per fan per question (`PRIMARY KEY (question_id, user_id)`), and points land the moment the over ends: +10 for the correct call, +3 one option away on the bucket questions. A game-winner question runs all game and settles when the game ends. The simulator settles questions inside the same transaction as the final ball, broadcasts `crowd_update` + `leaderboard`, and the leaderboard is the all-time points table. |
-| M5 Fan chat | Authenticated chat stored in `chat_messages`, fanned out over WebSocket, rate-limited to 5 messages per 10 seconds per fan per match (HTTP 429 + `Retry-After`), and AI-moderated with a rule layer first then a model layer; blocked messages return HTTP 422. |
-| M6 AI | One line of commentary per ball generated from the ball data only, persisted and pushed asynchronously so it never blocks the ball feed. "Ask the match" answers only from DB-backed tools and refuses out-of-scope questions. Innings end triggers an AI summary (up to three highlights) pushed to every fan. |
-| M7 Product quality | Mobile-first responsive layout, loading skeletons, empty states, error states with retry, connection status, keyboard-accessible dialogs/forms, focus rings, ARIA live regions and labels. |
-| G1 Scale out | Redis pub/sub fan-out across instances and a Redis leader lease so only one simulator bowls. `docker-compose.yml` runs two app instances behind nginx to prove it. |
-| G2 Innings summary | Generated when an innings ends (`innings_summary` event) and shown in a dialog with up to three highlights. |
-| Bonus | Match alerts (bell toggle in the header) for fours, sixes, wickets and watched-room messages — synthesized sounds plus browser notifications while the tab is hidden or the Picture-in-Picture widget is open — plus simulator admin controls on the live page (pause, resume, step one ball). |
-| Bonus — match archive | The match centre home lists the live game plus every finished game, newest first with timestamps and day groups. Each game opens a historical scorecard: final result, both innings, AI summaries and highlights, and — for recent games — full batting/bowling scorecards, over-by-over run bars, fall of wickets, match honours and a ball-by-ball replay. Hash routes (`#/`, `#/live`, `#/archive/:game`) make every game linkable. |
-| Live match analytics | **Match pulse** on the live page (and inside watch parties): a score worm comparing the 2nd innings against the 1st at the same stage, a run-rate chart (CRR for both innings plus the required rate), par-score comparison, projection and RRR chips. Series arrive in the state snapshot and are rebuilt and pushed on every ball event. |
-| Match forecast | A 2000-sample seeded Monte Carlo simulation of the rest of the innings (modelled on the stored ball distribution) → win probability split, projected total/range, chase equation and a plain-English headline, cached per live state. |
-| Scorecard, squads & player profiles | Live two-innings scorecard, both squads with tournament totals and live-role tags, an overs breakdown, a filterable highlights feed, full commentary, and a player dialog with career batting/bowling stats plus recent innings and spells. |
-| Picture-in-Picture & alerts | Switching tabs opens a Document Picture-in-Picture live score widget (customisable over chips, batters/bowler, chase equation, room message banner) and closes it on return. Optional synthesized sounds and browser notifications fire for fours, sixes, wickets and watched-room messages; a notification-click service worker and web manifest complete the PWA shell. |
-| Private watch parties | Authenticated fans create a room (`#/party` → `#/room/:code`) and share the invite link. Anyone with the link can only *request* entry; the host approves or declines each request live, sees online members, can remove people or end the room. Admitted members get the same live score, Match pulse charts, ball feed and a private, moderated, rate-limited room chat with typing indicators, presence dots and a one-time-ticket WebSocket that is isolated from the public match feed. |
+| Area | Status | What is implemented |
+| --- | --- | --- |
+| M1 Auth and roles | Implemented | Email/password signup + login, scrypt password hashes, HMAC-SHA256 JWT bearer tokens (7-day expiry), `fan` / `admin` roles enforced server-side on every protected route. |
+| M2 Live feed | Implemented | Every delivery stored in `balls` with a monotonic `seq`, legal balls only counted for overs, runs/wickets/overs/CRR/RRR computed from the ball row, scorecard + run rate exposed by `/api/matches/:id` and pushed on every ball. |
+| M3 Realtime | Implemented | `ws` hub at `/ws?matchId=demo&since=<seq>`. Each connection gets a full state snapshot, then every missed ball after `since` in ascending order, then buffered live ball events, then `{ type: "synced" }`. Ball rows are published over Redis pub/sub (or the in-process bus) the moment the transaction commits. |
+| M4 Predictions | Implemented | `POST /api/matches/:id/predictions {innings, over, bucket}` accepts `bucket` ∈ `0-5` / `6-10` / `11+` for the **upcoming over only**, under the same per-match advisory lock as the ball writer, so a prediction either commits before the first ball or gets `409 WRONG_OVER` (locked). One prediction per fan per over (`UNIQUE (match_id, user_id, cycle, innings, over)` → `409 ALREADY_PREDICTED`). The simulator scores it in the over's final-ball transaction: +10 for the right bucket, +3 for an adjacent bucket, 0 otherwise; points feed the live leaderboard (union of live predictions, live crowd calls and rolled `fan_scores`). The live page's **Predict the next over** panel calls this API. |
+| Fan game — Call it with the crowd | Implemented (extra) | Alongside predictions, one question per over from a rotating bank of six kinds — over runs (0–5 / 6–10 / 11+), boundary, wicket, six, wide or no-ball, and dot balls (0–1 / 2–3 / 4+). The rotation offset shifts every innings and game, so consecutive overs never repeat and each five-over innings shows five different questions. Fans see the live crowd split as they call, one call per fan per question (`PRIMARY KEY (question_id, user_id)`), and points land the moment the over ends: +10 for the correct call, +3 one option away on the bucket questions. A game-winner question runs all game and settles when the game ends. The simulator settles questions inside the same transaction as the final ball, broadcasts `crowd_update` + `leaderboard`, and the leaderboard is the all-time points table. |
+| M5 Fan chat | Implemented | Authenticated chat stored in `chat_messages`, fanned out over WebSocket, rate-limited to 5 messages per 10 seconds per fan per match (HTTP 429 + `Retry-After`), and AI-moderated with a rule layer first then a model layer; blocked messages return HTTP 422. |
+| M6 AI | Implemented | One line of commentary per ball generated from the ball data only, persisted and pushed asynchronously so it never blocks the ball feed. "Ask the match" answers only from DB-backed tools and refuses out-of-scope questions. Innings end triggers an AI summary (up to three highlights) pushed to every fan. Every feature has a deterministic local fallback (see [AI usage log](#ai-usage-log)). |
+| M7 Product quality | Implemented | Mobile-first responsive layout, loading skeletons, empty states, error states with retry, connection status, keyboard-accessible dialogs/forms, focus rings, ARIA live regions and labels. |
+| G1 Scale out | Implemented | Redis pub/sub fan-out across instances and a Redis leader lease so only one simulator bowls. `docker-compose.yml` runs two app instances behind nginx to prove it. |
+| G2 Innings summary | Implemented | Generated when an innings ends (`innings_summary` event) and shown in a dialog with up to three highlights. |
+| Bonus — match alerts & simulator controls | Partial | Match alerts (bell toggle in the header) for fours, sixes, wickets and watched-room messages — synthesized sounds plus browser notifications while the tab is open (including hidden) or the Picture-in-Picture widget is open — plus simulator admin controls on the live page (pause, resume, step one ball). No Web Push when the app is closed (see [Bonus items not implemented](#bonus-items-not-implemented)). |
+| Bonus — match archive | Implemented | The match centre home lists the live game plus every finished game, newest first with timestamps and day groups. Each game opens a historical scorecard: final result, both innings, AI summaries and highlights, and — for recent games — full batting/bowling scorecards, over-by-over run bars, fall of wickets, match honours and a ball-by-ball replay. Hash routes (`#/`, `#/live`, `#/archive/:game`) make every game linkable. |
+| Live match analytics | Implemented (extra) | **Match pulse** on the live page (and inside watch parties): a score worm comparing the 2nd innings against the 1st at the same stage, a run-rate chart (CRR for both innings plus the required rate), par-score comparison, projection and RRR chips. Series arrive in the state snapshot and are rebuilt and pushed on every ball event. |
+| Match forecast | Implemented (extra) | A 2000-sample seeded Monte Carlo simulation of the rest of the innings (modelled on the stored ball distribution) → win probability split, projected total/range, chase equation and a plain-English headline, cached per live state. |
+| Scorecard, squads & player profiles | Implemented | Live two-innings scorecard, both squads with tournament totals and live-role tags, an overs breakdown, a filterable highlights feed, full commentary, and a player dialog with career batting/bowling stats plus recent innings and spells. |
+| Picture-in-Picture & alerts | Implemented | Switching tabs opens a Document Picture-in-Picture live score widget (customisable over chips, batters/bowler, chase equation, room message banner) and closes it on return. Optional synthesized sounds and browser notifications fire for fours, sixes, wickets and watched-room messages. A web manifest and notification-click service worker make the app installable; the worker does not cache responses (see below). |
+| Private watch parties | Implemented (extra) | Authenticated fans create a room (`#/party` → `#/room/:code`) and share the invite link. Anyone with the link can only *request* entry; the host approves or declines each request live, sees online members, can remove people or end the room. Admitted members get the same live score, Match pulse charts, ball feed and a private, moderated, rate-limited room chat with typing indicators, presence dots and a one-time-ticket WebSocket that is isolated from the public match feed. |
+
+### Bonus items not implemented
+
+The optional bonus items from the brief are listed here with their real status so nothing is implied that the code does not do:
+
+| Bonus item | Status | Detail |
+| --- | --- | --- |
+| Push notifications for wickets | Partial | Alerts fire as synthesized sounds and browser `Notification`s while the tab is open (including hidden) or the Picture-in-Picture widget is open (`useMatchAlerts`, `notify.ts`). There is no Web Push — no service-worker `push` handler, no `PushManager` subscription, no VAPID keys — so a closed app receives nothing. |
+| PWA that works offline for the scorecard | Not implemented | The web manifest (`public/manifest.webmanifest`) and `public/sw.js` make the app installable and handle notification clicks, but `sw.js` has no `fetch`/cache handler and there is no offline fallback — the scorecard needs a connection. |
+| Voice "Ask the match" | Not implemented | The Ask panel and `POST /api/matches/:id/ask` are text only; there is no speech recognition or speech output. |
 
 ### AI notes
 
@@ -91,14 +139,41 @@ The first account whose email equals `ADMIN_EMAIL` (default `admin@krikbuzz.dev`
   with `AI_MODEL_FAST` and `AI_MODEL_ASK`.
 - If the provider is missing, has no credits or fails, the server logs once and uses the deterministic local engine in
   `server/insight.ts` / `server/cricket.ts`. The UI shows which engine answered (`AI · grounded` vs `Data engine ·
-  grounded`) and how many data checks the answer used. In the current sandbox no LLM credit is attached, so the app is
-  running on the grounded local engine.
+  grounded`) and how many data checks the answer used. On the live deployment no LLM credential is attached, so the app
+  is running on the grounded local engine (see [AI usage log](#ai-usage-log)).
 - **How hallucinated stats are prevented**: the LLM only sees tool results from server-side, parameterised SQL queries
   against the match's stored balls, scorecard, over facts and leaderboard. Each Ask tool response is recorded as
   evidence; after generation the answer is rejected and replaced by the local grounded answer unless every number in
   the text appears in the evidence (and in the JSON facts for innings summaries). Commentary prompts receive only the
   current delivery facts. Unknown questions get a fixed refusal: *"I can only answer questions using this match's stored
   data."*
+
+### AI usage log
+
+Where a model is called, which model slot it uses, how the prompt is grounded, and what answers when it is not available.
+All four call sites are in `server/ai.ts`; model IDs are configurable with `AI_MODEL_FAST` / `AI_MODEL_ASK`, and the
+defaults shown are the ones in the code.
+
+| Feature | Trigger | Model slot | Default model (Vercel AI Gateway / Neon AI Gateway / OpenAI-compatible) | Grounding | Fallback when no provider or the call fails |
+| --- | --- | --- | --- | --- | --- |
+| Ball-by-ball commentary | `commentate()` — once per delivery, called asynchronously from `server/simulator.ts` so the ball feed is never blocked | `fast` | `google/gemini-3.5-flash-lite` / `deepseek-v4-1-flash-1214-fast` / `gpt-4o-mini` | Prompt carries only the current delivery facts (batter, bowler, outcome, score after, overs, target); one line, max 20 words; 2.2 s timeout (`AI_COMMENTARY_TIMEOUT_MS`) | `fallbackCommentary()` in `server/cricket.ts`; frame sent with `engine: "local"`, UI shows `Data engine · grounded` |
+| "Ask the match" | `answerMatchQuestion()` — `POST /api/matches/:id/ask` (15 s timeout) | `ask` | `google/gemini-3.8-flash` / `kimi-k3-1-pro-fast` / `AI_MODEL_FAST` or `gpt-4o-mini` | Up to 8 tool steps over 12 read-only `get_*` tools backed by parameterised SQL. An answer with numbers that do not appear in the tool evidence is rejected (warn + fallback), and out-of-scope questions get the fixed refusal | `localAnswer()` in `server/insight.ts`; response has `engine: "local"` |
+| Innings summary | `summarizeInnings()` — at innings end from `server/simulator.ts` (9 s timeout) | `fast` | fast slot | `buildInningsFacts()` JSON derived from the stored balls; structured output of a two-sentence summary + 2–4 highlights (first three kept); every number in the summary and highlights must appear in the facts | `localInningsSummary()` in `server/insight.ts` |
+| Chat moderation | `moderateMessage()` — fan chat and room chat (`POST …/chat`, `POST …/messages`) | `fast` | fast slot | Rule layer (`ruleModeration()`) runs first and blocks obvious abuse/links without a model call; only messages that pass the rules get a structured model verdict (`Output.object`) | Rules-only result (a message that passes the rule layer is allowed) |
+
+Provider selection (`buildProvider()`, `AI_PROVIDER=auto`): Vercel AI Gateway when `AI_GATEWAY_API_KEY` or
+`VERCEL_OIDC_TOKEN` is set → any OpenAI-compatible endpoint when `AI_BASE_URL` + `AI_API_KEY` are set → Neon AI Gateway
+when `NEON_AI_GATEWAY_BASE_URL` + `NEON_AI_GATEWAY_TOKEN` are set → otherwise the local grounded engine
+(`AI_PROVIDER=local` forces it). No model is called for anything else: scoring, predictions, crowd calls, forecasts,
+analytics, archive summaries and rate limits are all deterministic SQL/code.
+
+Runtime log lines to check: `[ai] provider: <label>` (or `none (grounded local engine)`) once at boot, and
+`[ai] <label> call failed, using grounded local engine: <reason>` on fallback. A failed call pauses the remote provider
+for 30 s; auth/credit/quota failures pause it for at least 30 min (`AI_RETRY_MS`).
+
+Status on the live deployment (checked 27 Dec 2026): no LLM credential is attached, so every AI feature is served by
+the grounded local engine — `POST /api/matches/demo/ask` returns `{"engine":"local","toolsUsed":[]}`, and no model
+calls or AI usage are incurred.
 
 ---
 
@@ -349,6 +424,9 @@ leader is replaced automatically. Chat rate limits use Redis keys shared by both
 ---
 
 ## Environment variables
+
+The committed [`.env.example`](.env.example) lists every variable with safe defaults; copy it to `.env` and fill in what
+you need. Only `DATABASE_URL` is required.
 
 | Variable | Purpose |
 | --- | --- |
