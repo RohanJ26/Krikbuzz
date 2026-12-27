@@ -92,39 +92,43 @@ Module system: ESM (`"type": "module"`), `moduleResolution: "bundler"`, `jsx: "r
 
 ## 3. Architecture at a glance
 
-The same single diagram is embedded in the README. It shows one deployable Node process (Fastify HTTP + WebSocket hub
-+ ball simulator + domain modules) serving a React SPA, backed by PostgreSQL as the source of truth, Redis as the
-optional coordination/fan-out layer, and an optional grounded AI provider.
+The same single diagram is embedded verbatim in the README. It shows one deployable Node process (Fastify HTTP +
+WebSocket hub + ball simulator + domain modules + the `db.ts` / `schema.ts` persistence layer) serving a React SPA,
+backed by PostgreSQL as the source of truth, Redis as the optional coordination/fan-out layer, and an optional
+grounded AI provider. The smaller HLD/LLD views (context, container, sequence, ER, frontend) live in
+[`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR
-  subgraph BROWSER["Browser — React 19 SPA (web/src)"]
+  subgraph BROWSER["Browser — React 19 SPA (web/src) · Vite + Tailwind v4 · Floodlights theme"]
     direction TB
     ROUTES["Hash routes<br/>#/ Match centre · #/live · #/party · #/room/:code · #/archive/:game"]
     PAGES["Pages<br/>MatchCentre · LiveMatchPage · PartyHub · RoomPage · ArchiveGame"]
-    UI["Feature UI<br/>Scoreboard · CrowdCallPanel · MatchForecast · LiveStats · AskPanel · ChatPanel<br/>Leaderboard · AdminPanel · Scorecard · Squads · Overs · Highlights · BallFeed · Replay<br/>RoomChat · PlayerStatsDialog · SummaryDialog · OverToast"]
-    CLIENT["Client state & platform<br/>useMatchStream (WS reducer + reconnect replay) · useRoom · keyed resource hooks<br/>AuthProvider · api.ts · usePictureInPicture · useMatchAlerts · alertSound · notify + sw.js"]
+    UI["Feature UI<br/>Scoreboard + MomentPopup · NextOverPanel · CrowdCallPanel · MatchForecast · LiveStats · AskPanel · ChatPanel<br/>Leaderboard · AdminPanel · ScorecardPanel · SquadsPanel · OversPanel · HighlightsPanel · BallFeed · ReplayPanel · InningsBreakdown<br/>RoomChat · PlayerStatsDialog · SummaryDialog · OverToast · Header · Panel · AuthModal · ScorePipHost · AlertToasts"]
+    CLIENT["Client state & platform<br/>useMatchStream (WS reducer + reconnect replay) · useRoom · useRoute · useMatchData / useArchive resource hooks · useMatchMoment (four / six / wicket popup)<br/>AuthProvider · api.ts · usePictureInPicture · useMatchAlerts · useRoomWatch · watchRoom · alertSound · notify + sw.js"]
     ROUTES --> PAGES --> UI --> CLIENT
   end
 
   subgraph SERVER["Node 24 — Fastify 5 modular monolith (server/) · 1..N stateless instances behind nginx"]
     direction TB
-    HTTP["HTTP layer<br/>app.ts: static web/dist, security headers, SPA fallback, error envelope<br/>routes.ts: REST /api/* + Zod validation + auth/role guards"]
+    HTTP["HTTP layer<br/>index.ts: boot + graceful shutdown<br/>app.ts: serves web/dist (UI bundle + public assets), security headers, SPA fallback, error envelope<br/>routes.ts: REST /api/* + Zod validation + auth/role guards"]
     WS["Real-time hub — ws.ts<br/>/ws match sockets: snapshot, since-replay, live fan-out<br/>/ws room sockets: one-time ticket, presence, typing, door events"]
     SIM["Simulator — simulator.ts<br/>Redis leader lease (one bowler) · 2.5 s ball loop<br/>one advisory-locked Postgres transaction per delivery"]
-    DOMAIN["Domain modules<br/>cricket.ts · predictions.ts · crowd.ts · facts.ts · players.ts · progress.ts · forecast.ts<br/>archive.ts · retention.ts · rooms.ts · ai.ts · insight.ts · moderation.ts<br/>auth.ts · ratelimit.ts · bus.ts · redis.ts · state.ts · teams.ts · seed.ts"]
+    DOMAIN["Domain modules<br/>cricket.ts · teams.ts · state.ts · predictions.ts · crowd.ts · facts.ts · players.ts · progress.ts · forecast.ts<br/>archive.ts · retention.ts · rooms.ts · ai.ts · insight.ts · moderation.ts<br/>auth.ts · ratelimit.ts · bus.ts · redis.ts · seed.ts · config.ts · types.ts"]
+    PERSIST["Persistence — db.ts: pg Pool, query / first / tx / advisoryLock, migrate()<br/>schema.ts: SCHEMA_SQL + LEGACY_MIGRATION_SQL + POST_MIGRATION_SQL"]
     HTTP --> DOMAIN
     WS --> DOMAIN
     SIM --> DOMAIN
+    DOMAIN --> PERSIST
   end
 
-  DB[("PostgreSQL — source of truth<br/>users · matches · innings · balls<br/>crowd_questions · crowd_calls · fan_scores<br/>chat_messages · rooms · room_members<br/>room_join_requests · room_messages")]
-  REDIS[("Redis — optional nervous system<br/>krikbuzz:events pub/sub · simulator lease + control<br/>room tickets (90 s) · rate-limit windows")]
+  DB[("PostgreSQL — source of truth<br/>users · matches · innings · balls · predictions<br/>crowd_questions · crowd_calls · fan_scores<br/>chat_messages · rooms · room_members<br/>room_join_requests · room_messages")]
+  REDIS[("Redis — optional nervous system<br/>krikbuzz:events pub/sub · krikbuzz:simulator:leader lease + krikbuzz:simulator:control<br/>room tickets (krik:room:ticket:*, 90 s) · rate-limit windows (krik:rl:*)")]
   LLM["Optional LLM provider<br/>AI Gateway · OpenAI-compatible · Neon AI GW<br/>grounded guard: answers rejected unless numbers match SQL evidence, else local engine"]
 
   CLIENT -- "HTTPS /api/* + WSS /ws" --> HTTP
   CLIENT -- WSS --> WS
-  DOMAIN -- "parameterised SQL" --> DB
+  PERSIST -- "parameterised SQL" --> DB
   SIM -- "publishes ball, crowd_update, over_end, leaderboard, innings_end" --> REDIS
   WS -- "subscribes krikbuzz:events" --> REDIS
   DOMAIN -.->|"grounded prompts and tool calls"| LLM

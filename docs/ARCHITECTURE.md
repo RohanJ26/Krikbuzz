@@ -61,46 +61,51 @@ flowchart LR
 
 ## 1.4 Container view
 
+The end-to-end single diagram (with every module list) lives in [`../README.md#architecture`](../README.md#architecture);
+this is the HLD container view of the same process.
+
 ```mermaid
 flowchart TB
   subgraph Browser["Browser — React SPA (web/src)"]
-    UI[Components<br/>Scoreboard, CrowdCallPanel, ChatPanel, AskPanel,<br/>Leaderboard, PartyHub, RoomPage, ArchiveGame, LiveStats...]
-    Hooks[Hooks<br/>useMatchStream, useCrowd, useMatchAlerts,<br/>usePictureInPicture, useRoomWatch, useRoute, useAuth]
+    UI[Components<br/>Scoreboard, CrowdCallPanel, NextOverPanel, ChatPanel, AskPanel,<br/>Leaderboard, PartyHub, RoomPage, ArchiveGame, LiveStats...]
+    Hooks[Hooks & providers<br/>useMatchStream, useCrowd, usePrediction, useArchive, useMatchAlerts,<br/>usePictureInPicture, useRoom, useRoomWatch, useRoute, AuthProvider]
     API[api.ts<br/>fetch + Bearer token]
     UI --> Hooks --> API
   end
 
   subgraph Server["Node process — server/"]
-    HTTP[Fastify HTTP<br/>routes.ts · app.ts]
+    HTTP[Fastify HTTP<br/>index.ts · app.ts · routes.ts]
     WS[WsHub ws.ts<br/>match feed + room feed]
     SIM[Simulator simulator.ts<br/>leader lease · ball loop]
     subgraph Domains["Domain modules"]
-      Crowd[crowd.ts<br/>questions, resolve, score]
-      Cricket[cricket.ts<br/>pure maths + outcome model]
+      Games[predictions.ts · crowd.ts<br/>questions, resolve, score]
+      Cricket[cricket.ts · teams.ts · state.ts<br/>pure maths + outcome model]
       Facts[facts.ts · players.ts · progress.ts · forecast.ts]
       Archive[archive.ts · retention.ts]
       Rooms[rooms.ts · moderation.ts]
       AILayer[ai.ts · insight.ts]
       Auth[auth.ts · ratelimit.ts]
+      Bus[bus.ts · redis.ts<br/>pub/sub or memory]
     end
-    Bus[(bus.ts<br/>Redis pub/sub or memory)]
+    DBLayer[db.ts · schema.ts<br/>pool, query/tx/advisoryLock, migrate]
     HTTP --> Domains
     WS --> Domains
-    SIM --> Crowd
+    SIM --> Games
     SIM --> Cricket
     SIM --> Facts
     SIM --> Bus
     HTTP --> Bus
     Bus --> WS
+    Domains --> DBLayer
   end
 
-  DB[(PostgreSQL)]
-  Redis[(Redis)]
+  PG[(PostgreSQL — source of truth)]
+  Redis[(Redis — optional nervous system)]
   LLM[(AI provider)]
 
   API -->|REST| HTTP
   Hooks -->|/ws| WS
-  Domains --> DB
+  DBLayer -->|parameterised SQL| PG
   Bus <--> Redis
   AILayer -.-> LLM
 ```
@@ -297,27 +302,186 @@ erDiagram
   users ||--o{ fan_scores : owns
   users ||--o{ rooms : hosts
   users ||--o{ room_members : joins
+  users ||--o{ room_join_requests : requests
+  users ||--o{ room_messages : writes
   matches ||--o{ innings : has
   matches ||--o{ balls : records
-  matches ||--o{ predictions : asks
+  matches ||--o{ predictions : frames
   matches ||--o{ crowd_questions : asks
   matches ||--o{ chat_messages : carries
-  matches ||--o{ rooms : hosts
+  matches ||--o{ fan_scores : totals
+  matches ||--o{ rooms : stages
   crowd_questions ||--o{ crowd_calls : receives
+  rooms ||--o{ room_members : admits
+  rooms ||--o{ room_join_requests : receives
+  rooms ||--o{ room_messages : carries
 
-  users { uuid id PK; text email UK; text name; text password_hash; text role; timestamptz created_at }
-  matches { text id PK; text title; text team_a; text team_b; int cycle; int innings; int over; int runs; int wickets; int target; text last_result; int last_seq; text striker; text non_striker; bool simulation_enabled }
-  innings { bigserial id PK; text match_id FK; int cycle; int innings; text batting_team; int runs; int wickets; int legal_balls; int target; bool completed; text summary; jsonb highlights }
-  balls { bigserial id PK; text match_id FK; int seq; int cycle; int innings; int over; int ball_in_over; bool legal; int runs_bat; int extras; text extra_type; int total_runs; bool is_wicket; text wicket_type; text batter; text bowler; text label; int score_runs; int score_wickets; int score_legal_balls; text commentary }
-  crowd_questions { bigserial id PK; text match_id FK; int cycle; int innings; int over; text kind; text question; jsonb options; text status; text correct_option; text result_label; timestamptz created_at; timestamptz closed_at }
-  crowd_calls { bigint question_id PK,FK; text match_id FK; uuid user_id PK,FK; text option_id; int points; timestamptz scored_at; timestamptz created_at }
-  predictions { bigserial id PK; text match_id FK; uuid user_id FK; int cycle; int innings; int over; text bucket; int points; timestamptz scored_at; timestamptz created_at }
-  fan_scores { text match_id PK,FK; uuid user_id PK,FK; int points; int calls_scored; int exact_hits; int close_hits; timestamptz first_call }
-  chat_messages { bigserial id PK; text match_id FK; uuid user_id FK; text user_name; text text; timestamptz created_at }
-  rooms { bigserial id PK; text code UK; text match_id FK; text name; uuid host_id FK; timestamptz closed_at }
-  room_members { bigint room_id PK,FK; uuid user_id PK,FK; text user_name; text role; timestamptz joined_at }
-  room_join_requests { bigserial id PK; bigint room_id FK; uuid user_id FK; text status; timestamptz decided_at; unique room_id_user_id }
-  room_messages { bigserial id PK; bigint room_id FK; uuid user_id FK; text user_name; text text; timestamptz created_at }
+  users {
+    uuid id PK
+    text email UK
+    text name
+    text password_hash
+    text role "fan or admin"
+    timestamptz created_at
+  }
+  matches {
+    text id PK
+    text title
+    text venue
+    text team_a
+    text team_b
+    int overs_per_innings
+    int wickets_per_innings
+    int cycle
+    int innings
+    int over
+    int balls_in_over
+    int over_deliveries
+    int legal_balls
+    int runs
+    int wickets
+    int extras
+    int target
+    text last_result
+    int last_seq
+    text striker
+    text non_striker
+    int next_batter_index
+    boolean simulation_enabled
+    text status "live or finished"
+    timestamptz updated_at
+  }
+  innings {
+    bigserial id PK
+    text match_id FK "UK with cycle, innings"
+    int cycle
+    int innings
+    text batting_team
+    text bowling_team
+    int runs
+    int wickets
+    int legal_balls
+    int extras
+    int target
+    boolean completed
+    text summary
+    jsonb highlights
+    timestamptz created_at
+    timestamptz completed_at
+  }
+  balls {
+    bigserial id PK
+    text match_id FK "UK with seq"
+    int seq
+    int cycle
+    int innings
+    int over
+    int ball_in_over
+    boolean legal
+    int runs_bat
+    int extras
+    text extra_type
+    int total_runs
+    boolean is_wicket
+    text wicket_type
+    text batter
+    text non_striker
+    text bowler
+    text label "3.4, 4.6wd"
+    int score_runs
+    int score_wickets
+    int score_legal_balls
+    int target
+    text commentary
+    timestamptz created_at
+  }
+  crowd_questions {
+    bigserial id PK
+    text match_id FK
+    int cycle
+    int innings
+    int over
+    text kind "winner, over-runs, boundary, wicket, six, extra, dot-balls"
+    text question
+    jsonb options "[{id,label,hint?}]"
+    text status "open or closed"
+    text correct_option
+    text result_label
+    timestamptz created_at
+    timestamptz closed_at
+  }
+  crowd_calls {
+    bigint question_id PK,FK
+    uuid user_id PK,FK
+    text match_id FK
+    text option_id
+    int points "null until settled"
+    timestamptz scored_at
+    timestamptz created_at
+  }
+  predictions {
+    bigserial id PK
+    text match_id FK "UK with user_id, cycle, innings, over"
+    uuid user_id FK
+    int cycle
+    int innings
+    int over
+    text bucket "0-5, 6-10, 11+"
+    int points "null until the over ends"
+    timestamptz scored_at
+    timestamptz created_at
+  }
+  fan_scores {
+    text match_id PK,FK
+    uuid user_id PK,FK
+    int points
+    int calls_scored
+    int exact_hits
+    int close_hits
+    timestamptz first_call
+    timestamptz updated_at
+  }
+  chat_messages {
+    bigserial id PK
+    text match_id FK
+    uuid user_id FK
+    text user_name
+    text text
+    timestamptz created_at
+  }
+  rooms {
+    bigserial id PK
+    text code UK
+    text match_id FK
+    text name
+    uuid host_id FK
+    timestamptz created_at
+    timestamptz closed_at
+  }
+  room_members {
+    bigint room_id PK,FK
+    uuid user_id PK,FK
+    text user_name
+    text role "host or member"
+    timestamptz joined_at
+  }
+  room_join_requests {
+    bigserial id PK
+    bigint room_id FK "UK with user_id"
+    uuid user_id FK
+    text user_name
+    text status "pending, approved, declined"
+    timestamptz created_at
+    timestamptz decided_at
+  }
+  room_messages {
+    bigserial id PK
+    bigint room_id FK
+    uuid user_id FK
+    text user_name
+    text text
+    timestamptz created_at
+  }
 ```
 
 ### Data dictionary — rules that matter
