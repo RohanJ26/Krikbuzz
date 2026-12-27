@@ -18,6 +18,7 @@
     }
   },
   "include": [
+    "server.ts",
     "server/**/*.ts",
     "web/src/**/*.ts",
     "web/src/**/*.tsx",

@@ -1,6 +1,6 @@
-import { bucketForRuns, computeUpcomingOver, type Bucket, type UpcomingOver } from './cricket'
-import { advisoryLock, first, query, tx, type DbClient } from './db'
-import type { MatchRow } from './types'
+import { bucketForRuns, computeUpcomingOver, type Bucket, type UpcomingOver } from './cricket.js'
+import { advisoryLock, first, query, tx, type DbClient } from './db.js'
+import type { MatchRow } from './types.js'
 
 export const PREDICTION_BUCKETS = ['0-5', '6-10', '11+'] as const
 export const PREDICTION_CORRECT_POINTS = 10

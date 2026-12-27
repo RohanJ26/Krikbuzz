@@ -1,8 +1,8 @@
 import crypto from 'node:crypto'
-import type { PublicUser } from './auth'
-import { first, query, tx } from './db'
-import { toIso } from './facts'
-import { getRedis } from './redis'
+import type { PublicUser } from './auth.js'
+import { first, query, tx } from './db.js'
+import { toIso } from './facts.js'
+import { getRedis } from './redis.js'
 
 export const ROOM_CAPACITY = 16
 const ROOM_CODE_RE = /^[A-Za-z0-9_-]{8,32}$/

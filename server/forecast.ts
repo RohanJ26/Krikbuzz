@@ -1,6 +1,6 @@
-import { query } from './db'
-import { battingTeamName, bowlingTeamName, teamShort } from './teams'
-import type { MatchRow } from './types'
+import { query } from './db.js'
+import { battingTeamName, bowlingTeamName, teamShort } from './teams.js'
+import type { MatchRow } from './types.js'
 
 export const FORECAST_SAMPLES = 2000
 const MAX_CACHE_ENTRIES = 64

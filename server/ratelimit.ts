@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { getRedis } from './redis'
+import { getRedis } from './redis.js'
 
 export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number; remaining: number }
 

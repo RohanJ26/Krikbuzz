@@ -1,4 +1,4 @@
-import { computeUpcomingOver, oversText, requiredRate, runRate } from './cricket'
+import { computeUpcomingOver, oversText, requiredRate, runRate } from './cricket.js'
 import {
   buildScorecard,
   currentBowler,
@@ -8,10 +8,10 @@ import {
   publicMatch,
   round2,
   toIso,
-} from './facts'
-import { buildProgress } from './progress'
-import { battingTeamName, bowlingTeamName } from './teams'
-import type { BallRow, MatchRow } from './types'
+} from './facts.js'
+import { buildProgress } from './progress.js'
+import { battingTeamName, bowlingTeamName } from './teams.js'
+import type { BallRow, MatchRow } from './types.js'
 
 export function buildLive(m: MatchRow) {
   const rr = requiredRate(m.runs, m.legal_balls, m.target, m.overs_per_innings)

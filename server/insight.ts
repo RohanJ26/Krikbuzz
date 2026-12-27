@@ -1,5 +1,5 @@
-import { query } from './db'
-import { computeResult, oversText, requiredRate, runRate, type CommentaryInput } from './cricket'
+import { query } from './db.js'
+import { computeResult, oversText, requiredRate, runRate, type CommentaryInput } from './cricket.js'
 import {
   buildScorecard,
   getBoundaryLeaders,
@@ -14,9 +14,9 @@ import {
   getTopBowlers,
   getTopScorers,
   round2,
-} from './facts'
-import { CHARGERS, METEORS, battingTeamName, bowlingTeamName, teamShort } from './teams'
-import type { BattingLine, BowlingLine, Scorecard, MatchRow } from './types'
+} from './facts.js'
+import { CHARGERS, METEORS, battingTeamName, bowlingTeamName, teamShort } from './teams.js'
+import type { BattingLine, BowlingLine, Scorecard, MatchRow } from './types.js'
 
 export const REFUSAL = "I can only answer questions using this match's stored data."
 

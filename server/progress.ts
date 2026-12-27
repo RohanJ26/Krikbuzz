@@ -1,7 +1,7 @@
-import { oversText, runRate } from './cricket'
-import { query } from './db'
-import { round2 } from './facts'
-import type { BallRow, InningsRow, MatchRow } from './types'
+import { oversText, runRate } from './cricket.js'
+import { query } from './db.js'
+import { round2 } from './facts.js'
+import type { BallRow, InningsRow, MatchRow } from './types.js'
 
 export type ProgressPoint = {
   runs: number

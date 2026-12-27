@@ -1,5 +1,5 @@
 import type Redis from 'ioredis'
-import { logRedisError } from './redis'
+import { logRedisError } from './redis.js'
 
 export type BusEvent = { type: string; matchId?: string; [key: string]: unknown }
 export type BusHandler = (event: BusEvent) => void

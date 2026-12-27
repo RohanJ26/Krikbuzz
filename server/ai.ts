@@ -1,8 +1,8 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { generateText, gateway, Output, stepCountIs, tool } from 'ai'
 import { z } from 'zod'
-import { config } from './config'
-import { fallbackCommentary, outcomeSummary, oversText, type CommentaryInput } from './cricket'
+import { config } from './config.js'
+import { fallbackCommentary, outcomeSummary, oversText, type CommentaryInput } from './cricket.js'
 import {
   buildScorecard,
   getBoundaryLeaders,
@@ -16,10 +16,10 @@ import {
   getTopBowlers,
   getTopScorers,
   publicMatch,
-} from './facts'
-import { buildInningsFacts, localAnswer, localInningsSummary, REFUSAL } from './insight'
-import { ruleModeration, normalizeForCache, type ModerationCategory } from './moderation'
-import { buildLive } from './state'
+} from './facts.js'
+import { buildInningsFacts, localAnswer, localInningsSummary, REFUSAL } from './insight.js'
+import { ruleModeration, normalizeForCache, type ModerationCategory } from './moderation.js'
+import { buildLive } from './state.js'
 
 type ModelArg = Parameters<typeof generateText>[0]['model']
 type Engine = 'ai' | 'local'

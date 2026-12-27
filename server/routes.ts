@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { answerMatchQuestion, moderateMessage } from './ai'
-import { getArchiveGame, listArchive } from './archive'
+import { answerMatchQuestion, moderateMessage } from './ai.js'
+import { getArchiveGame, listArchive } from './archive.js'
 import {
   hashPassword,
   normalizeEmail,
@@ -10,9 +10,9 @@ import {
   verifyToken,
   type PublicUser,
   type UserRole,
-} from './auth'
-import type { EventBus } from './bus'
-import { config } from './config'
+} from './auth.js'
+import type { EventBus } from './bus.js'
+import { config } from './config.js'
 import {
   buildCrowd,
   ensureQuestions,
@@ -22,9 +22,9 @@ import {
   parseQuestionOptions,
   resolveStaleQuestions,
   type QuestionRow,
-} from './crowd'
-import { first, tx } from './db'
-import { buildForecast } from './forecast'
+} from './crowd.js'
+import { first, tx } from './db.js'
+import { buildForecast } from './forecast.js'
 import {
   getBallsSince,
   getCycleBalls,
@@ -34,15 +34,15 @@ import {
   listMatchRows,
   publicMatch,
   toIso,
-} from './facts'
-import { getMatchScorecard, getMatchSquads, getPlayerTournamentStats } from './players'
+} from './facts.js'
+import { getMatchScorecard, getMatchSquads, getPlayerTournamentStats } from './players.js'
 import {
   createPrediction,
   getPredictionView,
   getUserPredictions,
   PREDICTION_BUCKETS,
-} from './predictions'
-import { checkAskRateLimit, checkChatRateLimit, checkRateLimit } from './ratelimit'
+} from './predictions.js'
+import { checkAskRateLimit, checkChatRateLimit, checkRateLimit } from './ratelimit.js'
 import {
   closeRoom,
   countRoomMembers,
@@ -68,10 +68,10 @@ import {
   ROOM_CAPACITY,
   upsertJoinRequest,
   type RoomRow,
-} from './rooms'
-import type { Simulator } from './simulator'
-import { buildLive, buildState, serializeBall } from './state'
-import type { ChatRow, MatchRow } from './types'
+} from './rooms.js'
+import type { Simulator } from './simulator.js'
+import { buildLive, buildState, serializeBall } from './state.js'
+import type { ChatRow, MatchRow } from './types.js'
 
 export class HttpError extends Error {
   statusCode: number

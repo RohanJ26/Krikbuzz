@@ -1,6 +1,6 @@
-import { first, query, type DbClient } from './db'
-import { oversText } from './cricket'
-import { battingTeamName, bowlingTeamName, teamByName, teamShort } from './teams'
+import { first, query, type DbClient } from './db.js'
+import { oversText } from './cricket.js'
+import { battingTeamName, bowlingTeamName, teamByName, teamShort } from './teams.js'
 import type {
   BallRow,
   BattingLine,
@@ -9,7 +9,7 @@ import type {
   InningsRow,
   MatchRow,
   Scorecard,
-} from './types'
+} from './types.js'
 
 export function round2(value: number): number {
   return Math.round(value * 100) / 100

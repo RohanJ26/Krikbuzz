@@ -1,13 +1,13 @@
-import { oversText, runRate } from './cricket'
-import { query } from './db'
+import { oversText, runRate } from './cricket.js'
+import { query } from './db.js'
 import {
   buildScorecard,
   currentBowler,
   getInningsRow,
   round2,
-} from './facts'
-import { teamByName, teamShort } from './teams'
-import type { MatchRow, Scorecard } from './types'
+} from './facts.js'
+import { teamByName, teamShort } from './teams.js'
+import type { MatchRow, Scorecard } from './types.js'
 
 export type PlayerRole = 'Batter' | 'Bowler'
 export type LiveRole = 'striker' | 'nonStriker' | 'bowler'

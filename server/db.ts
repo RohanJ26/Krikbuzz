@@ -1,6 +1,6 @@
 import pg from 'pg'
-import { config } from './config'
-import { LEGACY_MIGRATION_SQL, POST_MIGRATION_SQL, SCHEMA_SQL } from './schema'
+import { config } from './config.js'
+import { LEGACY_MIGRATION_SQL, POST_MIGRATION_SQL, SCHEMA_SQL } from './schema.js'
 
 const { Pool } = pg
 pg.types.setTypeParser(20, (value) => Number(value))

@@ -1,8 +1,8 @@
-import { config } from './config'
-import { hashPassword } from './auth'
-import { first, migrate, query } from './db'
-import { DEMO_MATCH, METEORS, CHARGERS, battingTeamName, bowlingTeamName } from './teams'
-import type { MatchRow } from './types'
+import { config } from './config.js'
+import { hashPassword } from './auth.js'
+import { first, migrate, query } from './db.js'
+import { DEMO_MATCH, METEORS, CHARGERS, battingTeamName, bowlingTeamName } from './teams.js'
+import type { MatchRow } from './types.js'
 
 export async function seedDatabase(): Promise<MatchRow> {
   await migrate()

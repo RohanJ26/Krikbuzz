@@ -1,5 +1,5 @@
-import { config } from './config'
-import { query, type DbClient } from './db'
+import { config } from './config.js'
+import { query, type DbClient } from './db.js'
 
 const FAN_SCORE_UPSERT = `
   ON CONFLICT (match_id, user_id) DO UPDATE SET

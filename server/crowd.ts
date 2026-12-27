@@ -1,7 +1,7 @@
-import { bucketForRuns } from './cricket'
-import { first, query, type DbClient } from './db'
-import { getLeaderboard } from './facts'
-import type { MatchRow } from './types'
+import { bucketForRuns } from './cricket.js'
+import { first, query, type DbClient } from './db.js'
+import { getLeaderboard } from './facts.js'
+import type { MatchRow } from './types.js'
 
 export const CORRECT_POINTS = 10
 export const CLOSE_POINTS = 3

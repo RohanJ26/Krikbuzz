@@ -1,5 +1,5 @@
-import { computeResult, oversText, runRate } from './cricket'
-import { query } from './db'
+import { computeResult, oversText, runRate } from './cricket.js'
+import { query } from './db.js'
 import {
   buildScorecard,
   getFallOfWickets,
@@ -9,10 +9,10 @@ import {
   publicMatch,
   round2,
   toIso,
-} from './facts'
-import { serializeBall, type BallEvent } from './state'
-import { teamShort } from './teams'
-import type { BallRow, InningsRow, MatchRow, Scorecard } from './types'
+} from './facts.js'
+import { serializeBall, type BallEvent } from './state.js'
+import { teamShort } from './teams.js'
+import type { BallRow, InningsRow, MatchRow, Scorecard } from './types.js'
 
 export type ArchiveInningsScore = {
   innings: number

@@ -1,8 +1,8 @@
 import type { IncomingMessage, Server as HttpServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
-import type { BusEvent, EventBus } from './bus'
-import { getBallsSince, getMatchRow } from './facts'
+import type { BusEvent, EventBus } from './bus.js'
+import { getBallsSince, getMatchRow } from './facts.js'
 import {
   consumeRoomTicket,
   getHostName,
@@ -16,8 +16,8 @@ import {
   publicRoomMember,
   publicRoomMessage,
   type RoomMemberRow,
-} from './rooms'
-import { buildState, serializeBall } from './state'
+} from './rooms.js'
+import { buildState, serializeBall } from './state.js'
 
 type Client = {
   ws: WebSocket
